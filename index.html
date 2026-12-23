@@ -94,6 +94,13 @@
     // Volleyball rotation: server's rotation. We track lineup as array of names.
     // For sideout tracking we use set-level index: which of the 6 rotation slots won receiving rally.
     // We approximate rotation number by counting service changes within a set.
+    // Score just before entry i. A new set (or a score reset) starts from 0-0.
+    const prevPoint = (scoreLog, i) => {
+      const entry = scoreLog[i], p = scoreLog[i - 1];
+      const fresh = !p || p.set !== entry.set || entry.scoreUs + entry.scoreThem <= p.scoreUs + p.scoreThem;
+      return fresh ? { scoreUs: 0, scoreThem: 0, set: p ? p.set : entry.set } : p;
+    };
+
     const calcRotationStats = (scoreLog) => {
       // Returns { rotationN: { sideouts, total } } per set
       // We track when possession (who is serving) changes to determine rotation
@@ -103,7 +110,7 @@
       SETS.forEach(s => { result[s] = {}; for (let i=0;i<6;i++) result[s][i] = {sideouts:0,total:0}; });
 
       scoreLog.forEach((entry, i) => {
-        const prev = i > 0 ? scoreLog[i-1] : { scoreUs: 0, scoreThem: 0, set: entry.set };
+        const prev = prevPoint(scoreLog, i);
         if (entry.set !== prev.set) { curServer = null; rotNum = 0; }
         const weScored = entry.scoreUs > prev.scoreUs;
         const theyScored = entry.scoreThem > prev.scoreThem;
@@ -959,7 +966,7 @@
       players.forEach(p => { stats[p.name] = { pointsPlayed: 0, teamWon: 0, teamLost: 0 }; });
       for (let i = 0; i < scoreLog.length; i++) {
         const entry = scoreLog[i];
-        const prev  = i > 0 ? scoreLog[i - 1] : { scoreUs: 0, scoreThem: 0 };
+        const prev  = prevPoint(scoreLog, i);
         const weScored = entry.scoreUs > prev.scoreUs;
         entry.lineup.forEach(name => {
           if (!stats[name]) stats[name] = { pointsPlayed: 0, teamWon: 0, teamLost: 0 };
@@ -1119,7 +1126,7 @@
         if (!srv || srv === "__them__") return;
         if (!stats[srv]) stats[srv] = { won: 0, total: 0 };
         stats[srv].total++;
-        const prev = i > 0 ? scoreLog[i - 1] : { scoreUs: 0, scoreThem: 0 };
+        const prev = prevPoint(scoreLog, i);
         if (entry.scoreUs > prev.scoreUs) stats[srv].won++;
       });
       const rows = Object.entries(stats).sort((a, b) => b[1].total - a[1].total);
@@ -1208,7 +1215,7 @@
         });
       };
 
-      const isPos = (key) => POSITIVES.some(p => p.key === key) || key === "attempts";
+      const isPos = (key) => POSITIVES.some(p => p.key === key) || key === "attempts" || key === "passRating";
 
       const applyLog = (playerId, key, passRating) => {
         const bucket = isPos(key) ? "pos" : "err";
